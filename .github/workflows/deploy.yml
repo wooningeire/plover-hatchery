@@ -1,0 +1,81 @@
+name: Deploy vaie.art/hatchery
+
+on:
+    workflow_dispatch:
+    push:
+        branches:
+            - main
+
+permissions:
+    contents: read
+    id-token: write
+
+concurrency: vaieart-production
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+
+        environment: production
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+              with:
+                persist-credentials: false
+
+            - name: Install Node.js
+              uses: actions/setup-node@v7
+              with:
+                node-version: "24"
+
+            - name: Install PNPM
+              uses: pnpm/action-setup@v6
+              with:
+                version: "12.26.0"
+
+            - name: Build
+              env:
+                PUBLIC__POCKETBASE_URL: "https://pb.vaie.art"
+              run: |
+                pnpm install --frozen-lockfile
+                pnpm build
+                pnpm install --prod --frozen-lockfile --ignore-scripts
+
+            - name: Install Tailscale
+              uses: tailscale/github-action@v4
+              with:
+                oauth-client-id: ${{ vars.TAILSCALE_CLIENT_ID }}
+                audience: ${{ vars.TAILSCALE_AUDIENCE }}
+                tags: "tag:vaieart-ci"
+                ping: "${{ vars.DEPLOY_HOST }}"
+
+            - name: Publish on host
+              env:
+                DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+                DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+                DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+                DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+                SERVICE_NAME: ${{ vars.SERVICE_NAME }}
+                SERVICE_PORT: ${{ vars.SERVICE_PORT }}
+              run: |
+                umask 077
+
+                
+                mkdir -p ~/.ssh
+                printf "%s\n" "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+                printf "%s\n" "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+                printf "Host *\n    BatchMode yes\n    StrictHostKeyChecking yes\n" > ~/.ssh/config
+
+
+                ssh_host="$DEPLOY_USER@$DEPLOY_HOST"
+
+                rsync \
+                    -a \
+                    --delay-updates \
+                    --delete-delay \
+                    --exclude=/build/client/media \
+                    build package.json node_modules "$DEPLOY_USER@[$DEPLOY_HOST]:current/"
+
+                ssh "$ssh_host" "sudo -n /usr/bin/systemctl restart '$SERVICE_NAME'"
+                    
+                ssh "$ssh_host" "curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:$SERVICE_PORT/dragonscaler/' >/dev/null"
