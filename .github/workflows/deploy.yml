@@ -37,6 +37,7 @@ jobs:
               env:
                 PUBLIC__POCKETBASE_URL: "https://pb.vaie.art"
               run: |
+                cd web
                 pnpm install --frozen-lockfile
                 pnpm build
                 pnpm install --prod --frozen-lockfile --ignore-scripts
@@ -73,8 +74,7 @@ jobs:
                     -a \
                     --delay-updates \
                     --delete-delay \
-                    --exclude=/build/client/media \
-                    build package.json node_modules "$DEPLOY_USER@[$DEPLOY_HOST]:current/"
+                    web/build web/package.json web/node_modules "$DEPLOY_USER@[$DEPLOY_HOST]:current/"
 
                 ssh "$ssh_host" "sudo -n /usr/bin/systemctl restart '$SERVICE_NAME'"
                     
