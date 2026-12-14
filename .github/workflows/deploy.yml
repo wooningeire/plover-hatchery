@@ -78,4 +78,4 @@ jobs:
 
                 ssh "$ssh_host" "sudo -n /usr/bin/systemctl restart '$SERVICE_NAME'"
                     
-                ssh "$ssh_host" "curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:$SERVICE_PORT/dragonscaler/' >/dev/null"
+                ssh "$ssh_host" "curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:$SERVICE_PORT/hatchery/' >/dev/null"
